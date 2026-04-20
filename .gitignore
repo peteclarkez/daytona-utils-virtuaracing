@@ -4,3 +4,6 @@ src/01.bin
 *.jbf
 *.vbw
 *.rec
+.pio/
+.pioenvs/
+.piolibdeps/
