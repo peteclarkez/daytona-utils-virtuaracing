@@ -44,6 +44,47 @@ All other pins — PORTC buttons 1–8, D7/D5/D4/D0 for buttons 9/11/12/16, E0 f
 button10, E7 for flight-vs-racing ADC mode, PORTF analog in, PORTA drive
 board, PORTB lamp output — are unchanged from the original firmware.
 
+## Virtua Racing cabinet buttons
+
+These names assume straight-through wiring: button 1 to pin A1 on the
+cabinet's 50-pin I/O connector, button 2 to A2, and so on.
+
+| Button         | Pin            | Cabinet control          |
+|----------------|----------------|--------------------------|
+| 1              | C7             | Coin 1                   |
+| 2              | C6             | Coin 2                   |
+| 3              | C5             | Test                     |
+| 4              | C4             | Service                  |
+| 5              | C3             | Start                    |
+| 6              | C2             | VR1 (red)                |
+| 7              | C1             | VR2 (blue)               |
+| 8              | C0             | VR3 (yellow)             |
+| 9              | D7             | VR4 (green)              |
+| 10, 11, 12, 16 | E0, D5, D4, D0 | Unused in Virtua Racing  |
+
+Names are from MAME's `model1.cpp`. The
+[Model 1 pinout sheet](https://www.arcade-museum.com/manuals-misc/Sega-Model-1_pinout.pdf)
+agrees, except that it leaves Coin 2 blank.
+
+### Check the paddle wiring first
+
+The sources disagree on the paddle pins, and neither fully matches this
+firmware:
+
+| Source        | Shift down | Shift up |
+|---------------|------------|----------|
+| This firmware | D2         | D3       |
+| MAME          | A13 → D3   | A14 → D2 |
+| Pinout sheet  | A14 → D2   | A15 → D1 |
+
+If MAME is right, up and down are swapped on a straight-through cabinet. If
+the sheet is right, the up paddle does nothing, because Modes 2 and 3 ignore
+D1.
+
+To find out, fit only the E6 jumper (Mode 4) and pull each paddle: button 13
+is D3, button 14 is D2 and button 15 is D1. Then wire down to D2 and up to D3,
+or change the pins in the Mode 2 and Mode 3 branches of `getControllerData()`.
+
 ## HID button output per mode
 
 | Button       | Mode 1           | Mode 2                    | Mode 3           | Mode 4 |
@@ -252,7 +293,8 @@ is enough — you don't need the cabinet.
   1. Hardware debounce (RC filter on the paddle line).
   2. Add a counter-based debounce in the Mode 2 branch — require N
      consecutive loops in the same state before accepting the edge.
-- **Wrong paddle direction**: D2 and D3 swapped on the wiring side. Either
+- **Wrong paddle direction, or one paddle does nothing**: see
+  [Check the paddle wiring first](#check-the-paddle-wiring-first). Either
   fix the wiring, or swap the `bitLow(bitD, 3)` / `bitLow(bitD, 2)` lines
   in the Mode 2 and Mode 3 branches of `getControllerData()`.
 - **Mode isn't changing when you move a jumper**: check E5/E6 with a
