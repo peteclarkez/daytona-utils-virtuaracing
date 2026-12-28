@@ -164,16 +164,64 @@ The firmware passes these bytes straight through. The meanings come from
 drive board. Start with low strengths, keep hands clear of the wheel, and
 finish with `01 10 00`, because the last command stays active.
 
-### Sending a command by hand (Linux)
+### Sending commands from Linux
 
-Find the board (USB ID `0ca3:3cfc`), then write a leading `00` (report ID)
-followed by the three bytes:
+Each write is 4 bytes: `00` (report ID), command, value, `00`.
 
-```bash
-grep -il '0CA3.*3CFC' /sys/class/hidraw/*/device/uevent    # shows which hidrawN
-printf '\x00\x02\x04\x00' | sudo tee /dev/hidrawN >/dev/null    # Start lamp on
-printf '\x00\x02\x00\x00' | sudo tee /dev/hidrawN >/dev/null    # all lamps off
-```
+1. Find the board (USB ID `0ca3:3cfc`):
+
+   ```bash
+   grep -il '0CA3.*3CFC' /sys/class/hidraw/*/device/uevent
+   ```
+
+   If this prints `/sys/class/hidraw/hidraw3/...`, the device is
+   `/dev/hidraw3`. Use your own number below.
+
+2. Lamps (command `02`):
+
+   ```bash
+   printf '\x00\x02\x04\x00' | sudo tee /dev/hidraw3 >/dev/null   # Start on
+   printf '\x00\x02\x7C\x00' | sudo tee /dev/hidraw3 >/dev/null   # Start and VR1-4 on
+   printf '\x00\x02\x00\x00' | sudo tee /dev/hidraw3 >/dev/null   # all off
+   ```
+
+3. Wheel (command `01`). Run `sudo -v` first so a password prompt cannot
+   delay the motor-off command. Each line moves the wheel for half a second,
+   then turns the motor off:
+
+   ```bash
+   # roll left, low strength
+   printf '\x00\x01\x51\x00' | sudo tee /dev/hidraw3 >/dev/null; sleep 0.5; printf '\x00\x01\x10\x00' | sudo tee /dev/hidraw3 >/dev/null
+   # roll right, low strength
+   printf '\x00\x01\x61\x00' | sudo tee /dev/hidraw3 >/dev/null; sleep 0.5; printf '\x00\x01\x10\x00' | sudo tee /dev/hidraw3 >/dev/null
+   ```
+
+   To stop the motor at any time:
+
+   ```bash
+   printf '\x00\x01\x10\x00' | sudo tee /dev/hidraw3 >/dev/null
+   ```
+
+   Keep the cabinet's power switch within reach, in case the wheel does not
+   respond to motor off.
+
+### Sending commands from Windows
+
+Use DaytonaDriveFeedbackUSB from this repo:
+
+- **With a game:** run it alongside MAME. It passes the game's lamp and wheel
+  data to the board automatically.
+- **By hand:** type a hex value in the lamp or drive box and press Enter.
+  With no game running, the app resets both almost immediately, so Linux is
+  better for bench testing.
+
+### If nothing happens
+
+- **Lamps:** send `0x04` and measure B2. About 5 V means the board is working
+  and the fault is in the lamp driver or wiring.
+- **Wheel:** with the drive board disconnected, send `0x10` and measure A4.
+  It should be about 5 V, with the other A pins at 0 V. If so, check the
+  wiring to the drive board and its power.
 
 ## Testing
 
