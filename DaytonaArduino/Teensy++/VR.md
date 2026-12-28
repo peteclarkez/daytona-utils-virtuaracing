@@ -104,6 +104,77 @@ static uint8_t prevPaddleUp = 0;
 static uint8_t prevPaddleDown = 0;
 ```
 
+## Lamp and wheel commands (PC → board)
+
+The PC sends 3-byte HID output reports: `command, value, 0`. Each value stays
+in force until the next one replaces it; there is no timeout.
+
+| Command | Goes to         | Value           |
+|---------|-----------------|-----------------|
+| `0x01`  | PORTA (A0–A7)   | Wheel command   |
+| `0x02`  | PORTB (B0–B7)   | Lamp bits       |
+
+### Lamps
+
+One bit per lamp: 1 = on, 0 = off. Bit order is the one Virtua Racing uses
+(from MAME's `model1.cpp`).
+
+| Pin | Value  | Lamp           |
+|-----|--------|----------------|
+| B0  | `0x01` | Coin counter 1 |
+| B1  | `0x02` | Coin counter 2 |
+| B2  | `0x04` | Start          |
+| B3  | `0x08` | VR1 (red)      |
+| B4  | `0x10` | VR2 (blue)     |
+| B5  | `0x20` | VR3 (yellow)   |
+| B6  | `0x40` | VR4 (green)    |
+| B7  | `0x80` | Race leader    |
+
+Every write sets all eight outputs, so add the values of everything that
+should be on:
+
+- Start on: `02 04 00`
+- Start and VR1 on: `02 0C 00`
+- All four VR lamps on: `02 78 00`
+- All off: `02 00 00`
+
+B0–B7 are logic outputs. Drive the lamps through the cabinet's lamp driver,
+not directly from the pins.
+
+### Wheel feedback
+
+The high digit is the action and the low digit (`x`) is the strength.
+
+| Value  | Action                                 | Example             |
+|--------|----------------------------------------|---------------------|
+| `0x10` | Motor off                              | `01 10 00`          |
+| `0x2x` | Hold (friction)                        | `01 23 00`          |
+| `0x3x` | Centre                                 | `01 3B 00`          |
+| `0x4x` | Uncentre (push away from centre)       | `01 43 00`          |
+| `0x5x` | Roll left                              | `01 53 00`          |
+| `0x6x` | Roll right                             | `01 63 00`          |
+
+**Strength range depends on the drive board.** Virtua Racing sends 0–F. In its
+default (Model 2) mode, DaytonaDriveFeedbackUSB halves that to suit a Daytona
+board: 0–7 for most actions and 8–F for centre (`0x38`–`0x3F`). Set
+`direct=true` in `drive.ini` to send the game's values unchanged.
+
+The firmware passes these bytes straight through. The meanings come from
+`src/src/DriveTranslation.bas` and have not been checked on a Virtua Racing
+drive board. Start with low strengths, keep hands clear of the wheel, and
+finish with `01 10 00`, because the last command stays active.
+
+### Sending a command by hand (Linux)
+
+Find the board (USB ID `0ca3:3cfc`), then write a leading `00` (report ID)
+followed by the three bytes:
+
+```bash
+grep -il '0CA3.*3CFC' /sys/class/hidraw/*/device/uevent    # shows which hidrawN
+printf '\x00\x02\x04\x00' | sudo tee /dev/hidrawN >/dev/null    # Start lamp on
+printf '\x00\x02\x00\x00' | sudo tee /dev/hidrawN >/dev/null    # all lamps off
+```
+
 ## Testing
 
 After `pio run -t upload`, verify each mode in turn. A USB HID monitor
@@ -122,6 +193,8 @@ is enough — you don't need the cabinet.
    grounding D3 should fire button18 only. Buttons 20–24 should stay zero.
 4. **E6 jumper only → Mode 4.** Grounding D3, D2 and D1 should fire
    buttons 13, 14 and 15 respectively. Buttons 20–24 should stay zero.
+5. **Lamps.** Send `0x04`, `0x08`, `0x10`, `0x20`, `0x40` and `0x80` in turn.
+   Pins B2–B7 should go to 5 V one at a time.
 
 ### Debugging tips
 
